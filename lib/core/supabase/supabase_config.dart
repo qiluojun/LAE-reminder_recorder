@@ -1,0 +1,2 @@
+const supabaseUrl = 'https://wiatvapdhnptfteqwnkt.supabase.co';
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndpYXR2YXBkaG5wdGZ0ZXF3bmt0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIzMTM1MzIsImV4cCI6MjA4Nzg4OTUzMn0.XdpL1RUakMFyvmdW1l0cZIlXStyJ2wgmOgxPzcOUwUc';
