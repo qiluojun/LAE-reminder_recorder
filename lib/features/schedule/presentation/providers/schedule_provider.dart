@@ -40,14 +40,27 @@ class ScheduleNotifier extends AsyncNotifier<List<ScheduledEvent>> {
     for (final event in events) {
       final dt = event.scheduledDateTime;
       if (dt == null) continue; // skip events without precise start_time
-      if (dt.isBefore(now)) continue; // skip past events
 
+      final triggerDt = event.reminderDateTime ?? dt;
+      if (triggerDt.isBefore(now)) continue; // skip if trigger time already passed
+
+      final earlyNote = event.remindEarlyMinutes != null
+          ? '（${_formatMinutes(event.remindEarlyMinutes!)}后开始）'
+          : '';
       await NativeAlarmManager.scheduleAt(
         id: event.id,
-        scheduledDate: dt,
-        message: '${event.name}${event.description != null && event.description!.isNotEmpty ? '\n${event.description}' : ''}',
+        scheduledDate: triggerDt,
+        message:
+            '${event.name}$earlyNote${event.description != null && event.description!.isNotEmpty ? '\n${event.description}' : ''}',
       );
     }
+  }
+
+  String _formatMinutes(int minutes) {
+    if (minutes < 60) return '$minutes分钟';
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    return m == 0 ? '$h小时' : '$h小时$m分钟';
   }
 }
 

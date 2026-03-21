@@ -50,6 +50,7 @@
   - 每次 App 启动时自动拉取今日与明日中 `time_attributes.remind == “true”` 的事件。
   - 在”日程”Tab 按今天/明天分组展示，点击条目可查看完整详情（含 `notes`）。
   - 有精确 `start_time` 的事件通过原生 `AlarmManager.scheduleAt`（一次性）调度息屏唤醒闹钟，与本地定时提醒共用同一套原生弹窗机制，测试通过。
+  - 支持 `time_attributes.remind_early`（格式：`"XXmin"`）提前提醒：闹钟在 `start_time - remind_early` 时触发，弹窗消息附带"X分钟后开始"提示；日程列表和详情页同时显示真实开始时间与预定提醒时间。
 
 ---
 

@@ -133,8 +133,22 @@ class _EventTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reminderDt = event.reminderDateTime;
+    final reminderLabel = (reminderDt != null && event.remindEarlyMinutes != null)
+        ? '${reminderDt.hour.toString().padLeft(2, '0')}:${reminderDt.minute.toString().padLeft(2, '0')}'
+        : null;
+
     return ListTile(
-      leading: _TimeChip(startTime: event.startTime),
+      leading: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _TimeChip(startTime: event.startTime),
+          if (reminderLabel != null) ...[
+            const SizedBox(height: 3),
+            _ReminderTimeLabel(label: reminderLabel),
+          ],
+        ],
+      ),
       title: Text(event.name, style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: event.description != null && event.description!.isNotEmpty
           ? Text(
@@ -155,6 +169,31 @@ class _EventTile extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => _EventDetailSheet(event: event),
+    );
+  }
+}
+
+class _ReminderTimeLabel extends StatelessWidget {
+  final String label;
+
+  const _ReminderTimeLabel({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.notifications_active, size: 10, color: Theme.of(context).colorScheme.tertiary),
+        const SizedBox(width: 2),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            color: Theme.of(context).colorScheme.tertiary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -219,7 +258,9 @@ class _EventDetailSheet extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             // time + remind badge row
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 if (event.startTime != null)
                   Chip(
@@ -227,8 +268,20 @@ class _EventDetailSheet extends StatelessWidget {
                     avatar: const Icon(Icons.access_time, size: 16),
                     visualDensity: VisualDensity.compact,
                   ),
-                const SizedBox(width: 8),
-                if (event.isRemind)
+                if (event.isRemind && event.remindEarlyMinutes != null) ...[
+                  Builder(builder: (context) {
+                    final reminderDt = event.reminderDateTime!;
+                    final reminderLabel =
+                        '${reminderDt.hour.toString().padLeft(2, '0')}:${reminderDt.minute.toString().padLeft(2, '0')} 提醒（提前${event.remindEarlyMinutes! < 60 ? '${event.remindEarlyMinutes}分钟' : '${event.remindEarlyMinutes! ~/ 60}小时${event.remindEarlyMinutes! % 60 == 0 ? '' : '${event.remindEarlyMinutes! % 60}分钟'}'}）';
+                    return Chip(
+                      label: Text(reminderLabel),
+                      avatar: const Icon(Icons.notifications_active, size: 16),
+                      visualDensity: VisualDensity.compact,
+                      backgroundColor:
+                          Theme.of(context).colorScheme.tertiaryContainer,
+                    );
+                  }),
+                ] else if (event.isRemind) ...[
                   Chip(
                     label: const Text('提醒'),
                     avatar: const Icon(Icons.notifications_active, size: 16),
@@ -236,6 +289,7 @@ class _EventDetailSheet extends StatelessWidget {
                     backgroundColor:
                         Theme.of(context).colorScheme.tertiaryContainer,
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 12),

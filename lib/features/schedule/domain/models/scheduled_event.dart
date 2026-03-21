@@ -9,6 +9,7 @@ class ScheduledEvent {
   final String? notes;
   final String status;
   final bool isRemind;
+  final int? remindEarlyMinutes; // minutes to remind before start_time, null = no early reminder
 
   const ScheduledEvent({
     required this.id,
@@ -19,9 +20,11 @@ class ScheduledEvent {
     this.notes,
     required this.status,
     required this.isRemind,
+    this.remindEarlyMinutes,
   });
 
   factory ScheduledEvent.fromMap(Map<String, dynamic> map) {
+    final timeAttributes = map['time_attributes'] as String?;
     return ScheduledEvent(
       id: map['id'] as String,
       eventDate: map['event_date'] as String,
@@ -30,7 +33,8 @@ class ScheduledEvent {
       description: map['description'] as String?,
       notes: map['notes'] as String?,
       status: map['status'] as String? ?? 'planned',
-      isRemind: _parseRemind(map['time_attributes'] as String?),
+      isRemind: _parseRemind(timeAttributes),
+      remindEarlyMinutes: _parseRemindEarly(timeAttributes),
     );
   }
 
@@ -41,6 +45,21 @@ class ScheduledEvent {
       return map['remind'] == 'true';
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Parses "remind_early" from time_attributes, e.g. "5min" → 5, "80min" → 80.
+  static int? _parseRemindEarly(String? timeAttributes) {
+    if (timeAttributes == null || timeAttributes.isEmpty) return null;
+    try {
+      final map = jsonDecode(timeAttributes) as Map<String, dynamic>;
+      final raw = map['remind_early'] as String?;
+      if (raw == null) return null;
+      final match = RegExp(r'^(\d+)min$').firstMatch(raw.trim());
+      if (match == null) return null;
+      return int.parse(match.group(1)!);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -63,6 +82,14 @@ class ScheduledEvent {
     } catch (_) {
       return null;
     }
+  }
+
+  /// The actual time the alarm will fire: start_time minus remindEarlyMinutes (if any).
+  /// Falls back to scheduledDateTime when no early reminder is set.
+  DateTime? get reminderDateTime {
+    final dt = scheduledDateTime;
+    if (dt == null || remindEarlyMinutes == null) return dt;
+    return dt.subtract(Duration(minutes: remindEarlyMinutes!));
   }
 
   /// Stable int ID for use with NotificationService (always positive, fits int32).
