@@ -232,4 +232,126 @@ object AlarmScheduler {
             Log.e(TAG, "Failed test alarm", e)
         }
     }
+
+    private const val REQUEST_CODE_CONTEXT_BASE = 4000
+
+    fun scheduleContext(context: Context, id: String, hour: Int, minute: Int, contextName: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (!alarmManager.canScheduleExactAlarms()) return
+        }
+
+        val intent = Intent(context, com.example.lae_reminder.receivers.ContextAlarmReceiver::class.java).apply {
+            putExtra("id", id)
+            putExtra("contextName", contextName)
+        }
+
+        val requestCode = REQUEST_CODE_CONTEXT_BASE + id.hashCode()
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val triggerTime = calculateNextTriggerTime(hour, minute)
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                val showIntent = Intent(context, com.example.lae_reminder.MainActivity::class.java)
+                val showPendingIntent = PendingIntent.getActivity(
+                    context, 0, showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerTime, showPendingIntent)
+                alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+            }
+            Log.i(TAG, "Context Alarm set: ID=[$id] at $hour:$minute")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to set context alarm", e)
+        }
+    }
+
+    /**
+     * [contextId] only needs to be supplied for tag alarms (alertType="start").
+     * For end alarms (alertType="end"), [id] itself is the context ID and
+     * the trigger time is automatically persisted to SharedPreferences so that
+     * snooze logic in ContextAlertActivity can extend the end alarm when needed.
+     */
+    fun scheduleContextOnce(context: Context, delayMinutes: Int, id: String, contextName: String, alertType: String = "start", contextId: String? = null) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (!alarmManager.canScheduleExactAlarms()) return
+        }
+
+        val triggerTime = System.currentTimeMillis() + (delayMinutes * 60 * 1000L)
+
+        // Persist end alarm trigger time so ContextAlertActivity can extend it on snooze
+        if (alertType == "end") {
+            val prefs = context.getSharedPreferences("lae_context_prefs", Context.MODE_PRIVATE)
+            prefs.edit().putLong("end_time_$id", triggerTime).apply()
+            Log.i(TAG, "Stored context end time: contextId=$id, triggerTime=$triggerTime")
+        }
+
+        val intent = Intent(context, com.example.lae_reminder.receivers.ContextAlarmReceiver::class.java).apply {
+            putExtra("id", id)
+            putExtra("contextName", contextName)
+            putExtra("alertType", alertType)
+            if (contextId != null) putExtra("contextId", contextId)
+        }
+
+        val requestCode = REQUEST_CODE_CONTEXT_BASE + 5555 + id.hashCode()
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                val showIntent = Intent(context, com.example.lae_reminder.MainActivity::class.java)
+                val showPendingIntent = PendingIntent.getActivity(
+                    context, 0, showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerTime, showPendingIntent)
+                alarmManager.setAlarmClock(alarmClockInfo, pendingIntent)
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+            }
+            Log.i(TAG, "Context Once alarm set: ID=[$id] alertType=$alertType delay=${delayMinutes}min contextId=$contextId")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed", e)
+        }
+    }
+
+    /** Returns the stored end alarm trigger timestamp for [contextId], or 0 if not found. */
+    fun getContextEndTime(context: Context, contextId: String): Long {
+        val prefs = context.getSharedPreferences("lae_context_prefs", Context.MODE_PRIVATE)
+        return prefs.getLong("end_time_$contextId", 0L)
+    }
+
+    fun cancelContextOnce(context: Context, id: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, com.example.lae_reminder.receivers.ContextAlarmReceiver::class.java)
+        val requestCode = REQUEST_CODE_CONTEXT_BASE + 5555 + id.hashCode()
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
+        Log.i(TAG, "Context Once alarm canceled: ID=[$id]")
+    }
+
+    fun cancelContext(context: Context, id: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, com.example.lae_reminder.receivers.ContextAlarmReceiver::class.java)
+        val requestCode = REQUEST_CODE_CONTEXT_BASE + id.hashCode()
+        val pendingIntent = PendingIntent.getBroadcast(
+            context, requestCode, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
+        Log.i(TAG, "Context Alarm canceled: ID=[$id]")
+    }
 }
+

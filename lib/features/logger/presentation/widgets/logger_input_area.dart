@@ -62,31 +62,36 @@ class _LoggerInputAreaState extends ConsumerState<LoggerInputArea> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8.0,
-            runSpacing: -4.0,
-            children: [
-              ...tags.map((tag) {
-                final Color markerColor = tag.colorHex != null 
-                    ? Color(int.parse(tag.colorHex!, radix: 16)) 
-                    : Theme.of(context).primaryColor;
-                    
-                return ActionChip(
-                  label: Text(tag.name),
-                  onPressed: () => _insertTag(tag.name),
-                  avatar: CircleAvatar(
-                    backgroundColor: markerColor,
-                    radius: 8,
+          Container(
+            constraints: const BoxConstraints(maxHeight: 120),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 8.0,
+                runSpacing: -4.0,
+                children: [
+                  ...tags.map((tag) {
+                    final Color markerColor = tag.colorHex != null 
+                        ? Color(int.parse(tag.colorHex!, radix: 16)) 
+                        : Theme.of(context).primaryColor;
+                        
+                    return ActionChip(
+                      label: Text(tag.name),
+                      onPressed: () => _insertTag(tag.name),
+                      avatar: CircleAvatar(
+                        backgroundColor: markerColor,
+                        radius: 8,
+                      ),
+                    );
+                  }),
+                  ActionChip(
+                    label: const Icon(Icons.edit, size: 16),
+                    onPressed: () {
+                      context.push('/tags');
+                    },
                   ),
-                );
-              }),
-              ActionChip(
-                label: const Icon(Icons.edit, size: 16),
-                onPressed: () {
-                  context.push('/tags');
-                },
+                ],
               ),
-            ],
+            ),
           ),
           const SizedBox(height: 12),
           Row(

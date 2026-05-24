@@ -10,15 +10,38 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import com.example.lae_reminder.utils.AlarmScheduler
+import com.example.lae_reminder.utils.SurveyAlarmScheduler
+import com.example.lae_reminder.services.ScreenMonitorService
+import com.example.lae_reminder.services.SurveyForegroundService
+import androidx.core.content.ContextCompat
+import android.os.Bundle
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "lae_reminder/alarm"
     private val TAG = "MainActivity"
 
+    private var methodChannel: MethodChannel? = null
+    private var surveyChannel: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+        methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        surveyChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "lae_reminder/survey")
+        
+        surveyChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "refresh_notifications") {
+                Log.i(TAG, "Flutter calls: refresh_notifications")
+                SurveyAlarmScheduler.schedule(this)
+                val serviceIntent = Intent(this, SurveyForegroundService::class.java)
+                ContextCompat.startForegroundService(this, serviceIntent)
+                result.success(true)
+            } else {
+                result.notImplemented()
+            }
+        }
+
+        methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "requestPermissions" -> {
                     requestRequiredPermissions()
@@ -72,10 +95,84 @@ class MainActivity : FlutterActivity() {
                     AlarmScheduler.cancelOnce(this, id)
                     result.success(true)
                 }
+                "startScreenMonitor" -> {
+                    Log.i(TAG, "Flutter calls: startScreenMonitor")
+                    val serviceIntent = Intent(this, ScreenMonitorService::class.java)
+                    ContextCompat.startForegroundService(this, serviceIntent)
+                    result.success(true)
+                }
+                "stopScreenMonitor" -> {
+                    Log.i(TAG, "Flutter calls: stopScreenMonitor")
+                    val serviceIntent = Intent(this, ScreenMonitorService::class.java)
+                    stopService(serviceIntent)
+                    result.success(true)
+                }
+                "setContextAlarm" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    val hour = call.argument<Int>("hour") ?: 0
+                    val minute = call.argument<Int>("minute") ?: 0
+                    val contextName = call.argument<String>("contextName") ?: "提醒"
+                    Log.i(TAG, "Flutter calls: setContextAlarm($id, $hour, $minute, $contextName)")
+                    AlarmScheduler.scheduleContext(this, id, hour, minute, contextName)
+                    result.success(true)
+                }
+                "setContextAlarmOnce" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    val delayMinutes = call.argument<Int>("delayMinutes") ?: 0
+                    val contextName = call.argument<String>("contextName") ?: "提醒"
+                    val alertType = call.argument<String>("alertType") ?: "start"
+                    val contextId = call.argument<String>("contextId")
+                    Log.i(TAG, "Flutter calls: setContextAlarmOnce($id, $delayMinutes, $contextName, $alertType, contextId=$contextId)")
+                    AlarmScheduler.scheduleContextOnce(this, delayMinutes, id, contextName, alertType, contextId)
+                    result.success(true)
+                }
+                "cancelContextAlarm" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    Log.i(TAG, "Flutter calls: cancelContextAlarm($id)")
+                    AlarmScheduler.cancelContext(this, id)
+                    result.success(true)
+                }
+                "cancelContextAlarmOnce" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    Log.i(TAG, "Flutter calls: cancelContextAlarmOnce($id)")
+                    AlarmScheduler.cancelContextOnce(this, id)
+                    result.success(true)
+                }
                 else -> {
                     result.notImplemented()
                 }
             }
+        }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent) {
+        val cmd = intent.getStringExtra("cmd")
+        if (cmd == "start_bedtime") {
+            methodChannel?.invokeMethod("onBedtimeStartRequested", null)
+            intent.removeExtra("cmd") // consume it
+        } else if (cmd == "start_context") {
+            val contextId = intent.getStringExtra("context_id")
+            methodChannel?.invokeMethod("onContextStartRequested", contextId)
+            intent.removeExtra("cmd")
+            intent.removeExtra("context_id")
+        } else if (cmd == "end_context") {
+            val contextId = intent.getStringExtra("context_id")
+            methodChannel?.invokeMethod("onContextEndRequested", contextId)
+            intent.removeExtra("cmd")
+            intent.removeExtra("context_id")
+        }
+        
+        val route = intent.getStringExtra("route")
+        if (route != null) {
+            surveyChannel?.invokeMethod("navigate", route)
+            intent.removeExtra("route")
         }
     }
 

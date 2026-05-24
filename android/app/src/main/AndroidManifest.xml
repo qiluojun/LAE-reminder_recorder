@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <application
         android:label="lae_reminder"
         android:name="${applicationName}"
@@ -45,6 +48,16 @@
             android:taskAffinity=""
             android:launchMode="singleInstance" />
 
+        <!-- ContextAlertActivity: 情境弱干扰全屏提醒 -->
+        <activity
+            android:name=".activities.ContextAlertActivity"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance" />
+
         <!-- TimeReceiver: 接收定时提醒事件 -->
         <receiver
             android:name=".receivers.TimeReceiver"
@@ -55,6 +68,28 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- ContextAlarmReceiver: 接收情境提醒事件 -->
+        <receiver
+            android:name=".receivers.ContextAlarmReceiver"
+            android:exported="false" />
+
+        <!-- SurveyAlarmReceiver: 接收问卷提醒事件 -->
+        <receiver
+            android:name=".receivers.SurveyAlarmReceiver"
+            android:exported="false" />
+
+        <!-- ScreenMonitorService: 睡前屏幕常量监控 -->
+        <service
+            android:name=".services.ScreenMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse" />
+
+        <!-- SurveyForegroundService: 问卷后备通知服务 -->
+        <service
+            android:name=".services.SurveyForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

@@ -13,9 +13,12 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.TextView
+import android.os.CountDownTimer
+import android.content.Intent
 import com.example.lae_reminder.R
 import com.example.lae_reminder.utils.AlarmScheduler
 
@@ -31,6 +34,7 @@ class AlarmActivity : Activity() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var vibrator: Vibrator? = null
+    private var countDownTimer: CountDownTimer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,20 +144,83 @@ class AlarmActivity : Activity() {
 
         titleText.text = message
 
-        dismissButton.setOnClickListener {
-            // Can notify Flutter via Broadcast Receiver, or simply just rely on Local state
+        val isBedtime = id.startsWith("bedtime")
+
+        val regularLayout = findViewById<View>(R.id.regularOptionsLayout)
+        val bedtimeLayout = findViewById<View>(R.id.bedtimeOptionsLayout)
+
+        if (isBedtime) {
+            regularLayout.visibility = View.GONE
+            bedtimeLayout.visibility = View.VISIBLE
+            setupBedtimeViews(id, message, hour, minute)
+        } else {
+            regularLayout.visibility = View.VISIBLE
+            bedtimeLayout.visibility = View.GONE
+            dismissButton.setOnClickListener {
+                finish()
+            }
+            snoozeButton.setOnClickListener {
+                AlarmScheduler.scheduleOnce(this, 5, id, message, hour, minute)
+                finish()
+            }
+        }
+    }
+
+    private fun setupBedtimeViews(id: String, message: String, hour: Int, minute: Int) {
+        val tvCountdown = findViewById<TextView>(R.id.bedtimeCountdownText)
+
+        countDownTimer = object : CountDownTimer(60000, 1000) {
+            override fun onTick(millisUntilFinished: Long) {
+                tvCountdown.text = "${millisUntilFinished / 1000}秒后自动开始"
+            }
+            override fun onFinish() {
+                tvCountdown.text = "正在启动..."
+                startBedtimeContextFromNative()
+                finish()
+            }
+        }.start()
+
+        val delays = mapOf(
+            R.id.btnDelay5 to 5, R.id.btnDelay10 to 10, R.id.btnDelay20 to 20,
+            R.id.btnDelay30 to 30, R.id.btnDelay40 to 40, R.id.btnDelay50 to 50, R.id.btnDelay60 to 60
+        )
+
+        for ((btnId, mins) in delays) {
+            findViewById<Button>(btnId).setOnClickListener {
+                countDownTimer?.cancel()
+                val shortId = id.replace(Regex("_[0-9]+$"), "") // keep base id if delayed
+                AlarmScheduler.scheduleOnce(this, mins, shortId, message, hour, minute)
+                finish()
+            }
+        }
+
+        findViewById<Button>(R.id.btnDelayCancel).setOnClickListener {
+            countDownTimer?.cancel()
             finish()
         }
 
-        snoozeButton.setOnClickListener {
-            // snooze 5 minutes
-            AlarmScheduler.scheduleOnce(this, 5, id, message, hour, minute)
+        findViewById<Button>(R.id.startBedtimeButton).setOnClickListener {
+            countDownTimer?.cancel()
+            startBedtimeContextFromNative()
             finish()
         }
     }
 
+    private fun startBedtimeContextFromNative() {
+        val alarmId = intent.getStringExtra(EXTRA_ALARM_ID) ?: ""
+        val bpId = alarmId.replace(Regex("^bedtime_"), "")
+
+        val launchIntent = Intent(this, com.example.lae_reminder.MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("cmd", "start_bedtime")
+            putExtra("blueprint_id", bpId)
+        }
+        startActivity(launchIntent)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        countDownTimer?.cancel()
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         } catch (e: Exception) { }

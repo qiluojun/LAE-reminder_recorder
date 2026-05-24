@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_quill/flutter_quill.dart';
@@ -41,6 +42,18 @@ class _MyAppState extends ConsumerState<MyApp> {
   Future<void> _initNotifications() async {
     await NotificationService().init();
     await NativeAlarmManager.requestPermissions();
+    
+    NativeAlarmManager.setContextStartHandler((contextId) {
+      ref.read(appRouterProvider).push('/context_execution/$contextId');
+    });
+
+    const surveyChannel = MethodChannel('lae_reminder/survey');
+    surveyChannel.setMethodCallHandler((call) async {
+      if (call.method == 'navigate') {
+        final String route = call.arguments as String;
+        ref.read(appRouterProvider).push(route);
+      }
+    });
   }
 
   void _initSchedule() {
