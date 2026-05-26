@@ -38,4 +38,26 @@ class ContextSetting extends HiveObject {
     defaultTriggerHour = time.hour;
     defaultTriggerMinute = time.minute;
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'default_trigger_hour': defaultTriggerHour,
+      'default_trigger_minute': defaultTriggerMinute,
+      'default_duration_minutes': defaultDurationMinutes,
+      'active_tag_ids': activeTagIds,
+    };
+  }
+
+  factory ContextSetting.fromJson(Map<String, dynamic> json) {
+    return ContextSetting(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      defaultTriggerHour: json['default_trigger_hour'] as int,
+      defaultTriggerMinute: json['default_trigger_minute'] as int,
+      defaultDurationMinutes: json['default_duration_minutes'] as int,
+      activeTagIds: List<String>.from(json['active_tag_ids'] ?? []),
+    );
+  }
 }

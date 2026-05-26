@@ -78,6 +78,18 @@
   - **主页状态恢复入口**：在情境主页面 (`ContextScreen`) 顶部新增了浅绿色的“恢复卡片”。当有后台执行中的情境时，卡片会醒目提示并支持一键无缝恢复至实时执行界面。
   - **防监控残留机制**：剥离了原先绑定在 UI `dispose` 周期的监控停止逻辑。确保无论通过弹窗确认结束、划掉卡片后台结束、还是强制开启新情境顶替，都会 100% 可靠地下发 `NativeAlarmManager.stopScreenMonitor()` 指令，避免亮屏计步服务在后台永久耗电。
   - **修复级联排期 Bug**：修复了在手动打勾（提前触发）活动计时父标签时，因为逻辑判断条件颠倒，导致已经被手动勾选或被手动取消排期的子标签再次被强制调度原生排期闹钟的 Bug。
+- ✅ **情境系统升级（手机端 Phase 5 - 云端同步）**：
+  - 为情境配置 (`ContextSetting`) 和情境标签 (`ContextTag`) 增加了基于 Supabase 的全自动云端同步方案。
+  - **无缝备份与恢复**：启动 App 时自动从云端拉取 `context_settings` 和 `context_tags` 并覆盖本地 Hive 存储，实现卸载重装后数据完美恢复。
+  - **修改即时推送**：本地对情境和标签进行的任何增删改查操作（增删标签、调整时间、改名、重新分配等），均会立刻通过 `upsert/delete` 实时推送到 Supabase 备份，保证云端与本地数据同步。
+- ✅ **原生提醒可靠性与权限修复**：
+  - 修复了 Android 12 (API 31+) 及以上系统中，由于缺乏显式引导开启”精确闹钟” (SCHEDULE_EXACT_ALARM) 权限，导致问卷等底层通知被迫降级为”非精确闹钟”从而被系统后台 Doze 休眠严重延迟的 Bug。
+  - 在 Android 原生 `MainActivity` 初始化逻辑中加入了基于 SDK 版本的精确闹钟权限检查，并在缺失时自动跳转系统设置引导用户授权，确保所有业务层的通知能准确及时下发。
+- ✅ **问卷通知可靠性修复（三处根因）**：
+  - **修复设备重启后闹钟丢失**：`TimeReceiver` 在 Manifest 中已注册 `BOOT_COMPLETED`，但 `onReceive` 完全忽略该 action，导致重启后所有问卷 AlarmManager 闹钟永久丢失。现已补全处理分支：重启时自动调用 `SurveyAlarmScheduler.schedule()` 重新注册闹钟，并启动 `SurveyForegroundService` 后备轮询服务。
+  - **修复 App 冷启动后服务不恢复**：`main.dart` 的 `_initNotifications()` 从未在启动时调用 `refresh_notifications`，导致 `SurveyForegroundService` 在被系统杀掉后不会随 App 重开而恢复。现已在每次 App 启动时主动调用原生 `refresh_notifications`，保证闹钟与后备服务始终处于激活状态。
+  - **修复问卷模板不自动同步**：`main.dart` 启动时只读本地 Hive 缓存，从不调用 `syncSurveys()`，导致重装后问卷设置页显示”暂无定时问卷”。现已在 `_initSchedule()` 中后台异步调用 `sync()`，确保 Supabase 最新模板始终同步到本地。
+  - **待跟进**：上述修复后仍需实机验证问卷通知能否准时触发，若仍有问题将进一步排查精确闹钟权限流程与通知渠道配置。
 
 ---
 

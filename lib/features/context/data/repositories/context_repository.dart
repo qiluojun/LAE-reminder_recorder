@@ -1,5 +1,6 @@
-
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/storage/hive_storage.dart';
 import '../../domain/models/context_setting.dart';
 import '../../domain/models/context_tag.dart';
@@ -11,7 +12,35 @@ class ContextRepository {
   final Box<ContextLog> _logsBox = Hive.box<ContextLog>(HiveStorage.contextLogsBox);
 
   Future<void> initDefaultSettings() async {
-    if (_settingsBox.isEmpty) {
+    bool cloudHasData = false;
+    // 1. 从 Supabase 同步云端数据
+    try {
+      final supabase = Supabase.instance.client;
+      final settingsRes = await supabase.from('context_settings').select();
+      final tagsRes = await supabase.from('context_tags').select();
+
+      if (settingsRes.isNotEmpty || tagsRes.isNotEmpty) {
+        cloudHasData = true;
+        // 云端有数据，覆盖本地，实现多端同步/重装恢复
+        await _settingsBox.clear();
+        await _tagsBox.clear();
+
+        for (var row in tagsRes) {
+          final tag = ContextTag.fromJson(row);
+          await _tagsBox.put(tag.id, tag);
+        }
+        for (var row in settingsRes) {
+          final setting = ContextSetting.fromJson(row);
+          await _settingsBox.put(setting.id, setting);
+        }
+        return; // 从云端同步成功，跳过本地默认数据生成
+      }
+    } catch (e) {
+      debugPrint('Sync from Supabase failed: $e');
+    }
+
+    if (!cloudHasData) {
+      if (_settingsBox.isEmpty) {
       await _settingsBox.put('1', ContextSetting(
         id: '1',
         name: '早上起床后',
@@ -47,7 +76,29 @@ class ContextRepository {
     }
 
     // Seed default placeholder tags if tag box is empty
-    await initDefaultTags();
+      await initDefaultTags();
+      
+      // 如果云端为空，将现有的本地数据（不论是刚刚生成的默认数据，还是用户之前积攒的历史数据）全部推送到云端备份
+      await pushAllToSupabase();
+    }
+  }
+
+  Future<void> pushAllToSupabase() async {
+    try {
+      final supabase = Supabase.instance.client;
+      if (_settingsBox.isNotEmpty) {
+        await supabase.from('context_settings').upsert(
+          _settingsBox.values.map((e) => e.toJson()).toList()
+        );
+      }
+      if (_tagsBox.isNotEmpty) {
+        await supabase.from('context_tags').upsert(
+          _tagsBox.values.map((e) => e.toJson()).toList()
+        );
+      }
+    } catch (e) {
+      debugPrint('Push all data to Supabase failed: $e');
+    }
   }
 
   /// Populates placeholder tags for all 4 contexts if none exist yet.
@@ -129,6 +180,11 @@ class ContextRepository {
 
   Future<void> updateSetting(ContextSetting setting) async {
     await setting.save();
+    try {
+      await Supabase.instance.client.from('context_settings').upsert(setting.toJson());
+    } catch (e) {
+      debugPrint('Supabase sync error on updateSetting: $e');
+    }
   }
 
   List<ContextTag> getAllTags() {
@@ -145,19 +201,40 @@ class ContextRepository {
 
   Future<void> addTag(ContextTag tag) async {
     await _tagsBox.put(tag.id, tag);
+    try {
+      await Supabase.instance.client.from('context_tags').upsert(tag.toJson());
+    } catch (e) {
+      debugPrint('Supabase sync error on addTag: $e');
+    }
   }
 
   Future<void> updateTag(ContextTag tag) async {
     await tag.save();
+    try {
+      await Supabase.instance.client.from('context_tags').upsert(tag.toJson());
+    } catch (e) {
+      debugPrint('Supabase sync error on updateTag: $e');
+    }
   }
 
   Future<void> deleteTag(String tagId) async {
     await _tagsBox.delete(tagId);
+    try {
+      await Supabase.instance.client.from('context_tags').delete().eq('id', tagId);
+    } catch (e) {
+      debugPrint('Supabase sync error on deleteTag: $e');
+    }
+    
     // Also remove this tag from any settings that use it
     for (var setting in _settingsBox.values) {
       if (setting.activeTagIds.contains(tagId)) {
         setting.activeTagIds.remove(tagId);
         await setting.save();
+        try {
+          await Supabase.instance.client.from('context_settings').upsert(setting.toJson());
+        } catch (e) {
+          debugPrint('Supabase sync error on setting update after tag delete: $e');
+        }
       }
     }
   }

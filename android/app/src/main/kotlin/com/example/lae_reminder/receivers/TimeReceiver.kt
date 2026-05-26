@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.example.lae_reminder.activities.AlarmActivity
+import com.example.lae_reminder.services.SurveyForegroundService
 import com.example.lae_reminder.utils.AlarmScheduler
+import com.example.lae_reminder.utils.SurveyAlarmScheduler
 
 class TimeReceiver : BroadcastReceiver() {
 
@@ -19,6 +22,12 @@ class TimeReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_ALARM -> {
                 handleAlarm(context, intent)
+            }
+            Intent.ACTION_BOOT_COMPLETED -> {
+                Log.i(TAG, "Boot completed — rescheduling survey alarms and restarting fallback service")
+                SurveyAlarmScheduler.schedule(context)
+                val serviceIntent = Intent(context, SurveyForegroundService::class.java)
+                ContextCompat.startForegroundService(context, serviceIntent)
             }
         }
     }

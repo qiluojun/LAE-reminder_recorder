@@ -73,4 +73,28 @@ class ContextTag extends HiveObject {
       triggerTagId: triggerTagId,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'type': type.name,
+      'timed_offset_minutes': timedOffsetMinutes,
+      'follow_up_minutes': followUpMinutes,
+      'depends_on_tag_id': dependsOnTagId,
+      'trigger_tag_id': triggerTagId,
+    };
+  }
+
+  factory ContextTag.fromJson(Map<String, dynamic> json) {
+    return ContextTag(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      type: ContextTagType.values.firstWhere((e) => e.name == json['type'], orElse: () => ContextTagType.staticReminder),
+      timedOffsetMinutes: json['timed_offset_minutes'] as int?,
+      followUpMinutes: json['follow_up_minutes'] as int?,
+      dependsOnTagId: json['depends_on_tag_id'] as String?,
+      triggerTagId: json['trigger_tag_id'] as String?,
+    );
+  }
 }
